@@ -41,6 +41,37 @@ async function fetchRagePlayers() {
   }
 }
 
+async function updateMemberCounters() {
+  const botToken = Netlify.env.get("DISCORD_BOT_TOKEN");
+  if (!botToken) return;
+  const API = "https://discord.com/api/v10";
+  const H = { Authorization: `Bot ${botToken}`, "Content-Type": "application/json" };
+  const G = "1583163511926821011";
+  try {
+    const gRes = await fetch(`${API}/guilds/${G}?with_counts=true`, { headers: H });
+    if (!gRes.ok) return;
+    const g = await gRes.json();
+    const total = g.approximate_member_count ?? 0;
+    const online = g.approximate_presence_count ?? 0;
+    const offline = Math.max(0, total - online);
+    const targets = [
+      ["1584836066572238909", `👥 წევრები: ${total}`],
+      ["1584836069147279380", `🟢 ონლაინ: ${online}`],
+      ["1584836071823511622", `⚫ ოფლაინ: ${offline}`],
+    ];
+    for (const [id, name] of targets) {
+      await fetch(`${API}/channels/${id}`, {
+        method: "PATCH",
+        headers: H,
+        body: JSON.stringify({ name }),
+      });
+    }
+    console.log(`Updated counters: total=${total}, online=${online}, offline=${offline}`);
+  } catch (e) {
+    console.error("Counter update error:", e.message);
+  }
+}
+
 export default async () => {
   const webhookUrl = Netlify.env.get("DISCORD_STATUS_WEBHOOK");
   if (!webhookUrl) {
@@ -93,6 +124,8 @@ export default async () => {
   } else {
     console.log(`Status posted: online=${isOnline}, ping=${ping}ms`);
   }
+
+  await updateMemberCounters();
 };
 
 export const config = {
