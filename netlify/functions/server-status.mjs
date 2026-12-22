@@ -62,18 +62,13 @@ export default async () => {
 
   const fields = [
     { name: "📡 სტატუსი", value: isOnline ? "`🟢 ONLINE`" : "`🔴 OFFLINE`", inline: true },
-    { name: "📶 პინგი", value: ping !== null ? `\`${ping} ms\`` : "`—`", inline: true },
-  ];
-
-  if (rageInfo) {
-    fields.push({
-      name: "👥 მოთამაშეები",
-      value: `\`${rageInfo.players} / ${rageInfo.maxplayers}\``,
+    {
+      name: "👥 ონლაინი",
+      value: rageInfo ? `\`${rageInfo.players} / ${rageInfo.maxplayers}\`` : "`0 / 1000`",
       inline: true,
-    });
-  }
-
-  fields.push({ name: "🕒 სერვერის დრო (Tbilisi)", value: `\`${tbilisiTime}\``, inline: false });
+    },
+    { name: "🕒 სერვერის დრო (Tbilisi)", value: `\`${tbilisiTime}\``, inline: false },
+  ];
 
   const res = await fetch(webhookUrl, {
     method: "POST",
