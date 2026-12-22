@@ -1,0 +1,105 @@
+import net from "node:net";
+
+const WEBHOOK_URL = process.env.DISCORD_STATUS_WEBHOOK;
+if (!WEBHOOK_URL) {
+  console.error("Missing DISCORD_STATUS_WEBHOOK secret");
+  process.exit(1);
+}
+
+const SERVER_HOST = "45.141.116.12";
+const QUERY_PORT = 22016;
+const MASTER_KEY = "45.141.116.12:22015";
+
+async function measurePing() {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const s = net.createConnection({ host: SERVER_HOST, port: QUERY_PORT, timeout: 4000 }, () => {
+      const ms = Date.now() - t0;
+      s.destroy();
+      resolve(ms);
+    });
+    s.on("error", () => resolve(null));
+    s.on("timeout", () => {
+      s.destroy();
+      resolve(null);
+    });
+  });
+}
+
+async function fetchRagePlayers() {
+  try {
+    const r = await fetch("https://cdn.rage.mp/master/", {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return null;
+    const text = await r.text();
+    if (!text.startsWith("{")) return null;
+    const data = JSON.parse(text);
+    const entry = data[MASTER_KEY];
+    if (!entry) return null;
+    return {
+      players: entry.players ?? 0,
+      maxplayers: entry.maxplayers ?? 1000,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
+  const [ping, rageInfo] = await Promise.all([measurePing(), fetchRagePlayers()]);
+  const isOnline = ping !== null || rageInfo !== null;
+
+  const tbilisiTime = new Date().toLocaleString("ka-GE", {
+    timeZone: "Asia/Tbilisi",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+
+  const fields = [
+    { name: "📡 სტატუსი", value: isOnline ? "`🟢 ONLINE`" : "`🔴 OFFLINE`", inline: true },
+    { name: "📶 პინგი", value: ping !== null ? `\`${ping} ms\`` : "`—`", inline: true },
+  ];
+
+  if (rageInfo) {
+    fields.push({
+      name: "👥 მოთამაშეები",
+      value: `\`${rageInfo.players} / ${rageInfo.maxplayers}\``,
+      inline: true,
+    });
+  }
+
+  fields.push({ name: "🕒 სერვერის დრო (Tbilisi)", value: `\`${tbilisiTime}\``, inline: false });
+
+  const res = await fetch(WEBHOOK_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      embeds: [
+        {
+          title: isOnline
+            ? "🟢 MAZAL ROLEPLAY GEORGIA — ONLINE"
+            : "🔴 MAZAL ROLEPLAY GEORGIA — OFFLINE",
+          color: isOnline ? 0x2ecc71 : 0xe74c3c,
+          fields,
+          footer: { text: "სტატუსი იგზავნება ყოველ 15 წუთში • Mazal RP" },
+          timestamp: new Date().toISOString(),
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Webhook POST failed (${res.status}): ${await res.text()}`);
+  }
+  console.log(`Status posted: online=${isOnline}, ping=${ping}ms`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
